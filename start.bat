@@ -1,0 +1,3 @@
+@echo off
+echo Starting Flutter Web on port 50571...
+flutter run -d chrome --web-port 50571

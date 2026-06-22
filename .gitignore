@@ -1,0 +1,207 @@
+# =====================================================
+# Flutter / Dart
+# =====================================================
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+/ios/Pods/
+/ios/Podfile.lock
+/ios/.symlinks/
+/ios/Flutter/App.framework
+/ios/Flutter/Flutter.framework
+/ios/Flutter/Flutter.podspec
+/ios/Flutter/Generated.xcconfig
+/ios/Flutter/flutter_export_environment.sh
+/ios/Flutter/flutter_assets/
+/ios/ServiceDefinitions.json
+/ios/Runner/GeneratedPluginRegistrant.*
+/coverage/
+/lib/generated_plugin_registrant.dart
+
+# =====================================================
+# Android
+# =====================================================
+/android/app/build/
+/android/build/
+/android/.gradle/
+/android/local.properties
+/android/.settings/
+/android/app/local.properties
+/android/app/google-services.json
+/android/app/*.iml
+/android/*.iml
+/android/.project
+/android/.classpath
+/android/.idea/
+/android/gen/
+/android/out/
+/android/gradle/wrapper/gradle-wrapper.properties
+/android/gradlew
+/android/gradlew.bat
+
+# =====================================================
+# iOS / macOS
+# =====================================================
+**/ios/**/*.h
+**/ios/**/*.m
+**/ios/**/*.swift
+**/ios/**/*.xcconfig
+**/ios/**/Pods/
+**/ios/**/.symlinks/
+**/ios/**/Flutter/App.framework
+**/ios/**/Flutter/Flutter.framework
+**/ios/**/Flutter/Generated.xcconfig
+**/ios/**/Flutter/flutter_export_environment.sh
+**/ios/**/Flutter/Flutter.podspec
+**/ios/**/Flutter/flutter_assets/
+**/ios/**/Runner/GeneratedPluginRegistrant.*
+**/ios/**/Podfile.lock
+**/ios/**/GoogleService-Info.plist
+**/macos/**/Flutter/GeneratedPluginRegistrant.swift
+**/macos/**/Flutter/ephemeral/
+**/macos/**/Pods/
+**/macos/**/Podfile.lock
+
+# =====================================================
+# Web
+# =====================================================
+/web/flutter_service_worker.js
+/web/*.dart.js
+/web/*.dart.js.map
+/web/*.dart.js.deps
+/web/*.dart.js.deps.json
+/web/.dart_tool/
+/web/**/*.map
+/web/**/*.json
+/web/**/*.js
+/web/**/*.wasm
+
+# =====================================================
+# Windows
+# =====================================================
+**/windows/**/GeneratedPluginRegistrant.*
+**/windows/**/flutter_*
+**/windows/**/*.exe
+**/windows/**/*.dll
+**/windows/**/*.lib
+**/windows/**/build/
+**/windows/**/CMakeCache.txt
+**/windows/**/CMakeFiles/
+**/windows/**/cmake_install.cmake
+**/windows/**/Makefile
+**/windows/**/*.sln
+**/windows/**/*.vcxproj
+**/windows/**/*.vcxproj.filters
+**/windows/**/*.vcxproj.user
+
+# =====================================================
+# Linux
+# =====================================================
+**/linux/**/GeneratedPluginRegistrant.*
+**/linux/**/flutter_*
+**/linux/**/build/
+**/linux/**/CMakeCache.txt
+**/linux/**/CMakeFiles/
+**/linux/**/cmake_install.cmake
+**/linux/**/Makefile
+**/linux/**/*.so
+**/linux/**/*.o
+
+# =====================================================
+# IDE / Editor
+# =====================================================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+*.iml
+.idea/
+.classpath
+.project
+.settings/
+.vscode/
+*.user
+*.userosscache
+*.sln.docstates
+.vs/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.lock
+*.pid
+*.pid.lock
+*.swo
+*.swp
+*.tmp
+*.temp
+*.orig
+
+# =====================================================
+# Secrets / Environment
+# =====================================================
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.crt
+*.p12
+*.keystore
+*.jks
+google-services.json
+GoogleService-Info.plist
+firebase_options.dart
+secrets.json
+secrets.yaml
+*.secret
+
+# =====================================================
+# Testing
+# =====================================================
+/coverage/
+/test/.test_coverage.dart
+*.test.dart.js
+*.test.dart.js.map
+*.test.dart.js.deps
+*.test.dart.js.deps.json
+
+# =====================================================
+# Temporary files
+# =====================================================
+*.tmp
+*.temp
+*.log
+*.cache
+*.lock
+*.pid
+*.pid.lock
+
+# =====================================================
+# Project specific
+# =====================================================
+# APK / IPA / AAB
+*.apk
+*.aab
+*.ipa
+*.dSYM.zip
+*.xcarchive
+*.app
+*.dmg
+*.pkg
+*.deb
+*.rpm
+*.snap
+
+# Signed builds
+/keystore/
+/deploy/
+
+*.hprof
