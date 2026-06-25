@@ -1,8 +1,10 @@
+import '../services/config_service.dart';
+
 class AppConstants {
-  static const String apiBaseUrl = 'http://localhost:5152';
+  static String get apiBaseUrl => ConfigService.instance.apiBaseUrl;
+  static String get deviceId => ConfigService.instance.deviceId;
   static const String tokenKey = 'auth_token';
   static const String userKey = 'user_data';
-  static const String deviceId = 'FLUTTER_WEB_001'; // Для Web версии
 }
 
 class ApiEndpoints {

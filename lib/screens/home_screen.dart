@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/auth_service.dart';
-import '../widgets/custom_button.dart';
 import 'receiving_screen.dart';
 import 'shipping_screen.dart';
+import 'inventory_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -50,7 +50,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 8),
+            /*const SizedBox(height: 8),
             const Text(
               'Для тестирования на Web вводите штрихкоды вручную',
               style: TextStyle(
@@ -58,7 +58,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 color: Colors.grey,
               ),
               textAlign: TextAlign.center,
-            ),
+            ),*/
             const SizedBox(height: 40),
 
             // Кнопки операций
@@ -95,29 +95,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const SizedBox(height: 16),
 
             _buildOperationButton(
-              icon: Icons.swap_horiz,
-              title: '🔄 Перемещение',
-              subtitle: 'Перемещение коробок между ячейками',
-              color: Colors.purple,
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Экран "Перемещение" в разработке'),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-
-            _buildOperationButton(
               icon: Icons.inventory,
               title: '📊 Инвентаризация',
-              subtitle: 'Пересчет остатков',
+              subtitle: 'Пересчет остатков и перемещение',
               color: Colors.teal,
               onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Экран "Инвентаризация" в разработке'),
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const InventoryScreen(),
                   ),
                 );
               },

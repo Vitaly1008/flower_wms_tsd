@@ -12,17 +12,22 @@ dependencies:
 
   # Network
   dio: ^5.4.0
-  connectivity_plus: ^5.0.0
+  connectivity_plus: ^7.1.1
 
   # Storage
   flutter_secure_storage: ^9.0.0
-  flutter_secure_storage_web: ^1.1.0  # 👈 ДОБАВИТЬ ДЛЯ WEB
+  flutter_secure_storage_web: ^1.1.0
   sqflite: ^2.3.0
   path_provider: ^2.1.0
 
   # UI
-  mobile_scanner: ^5.2.3
   flutter_riverpod: ^2.4.0
+  
+  # ✅ Сканер для Urovo RT40 - используем IntentReceiver
+  intent_receiver: ^1.0.3
+  
+  # ❌ Удаляем urovo_scanner_plus - он не нужен
+  # urovo_scanner_plus: ^0.0.2
 
   # Utils
   intl: ^0.18.0
@@ -34,3 +39,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/config.json

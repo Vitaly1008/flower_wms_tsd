@@ -1,10 +1,13 @@
+import 'package:flower_wms_tsd/services/config_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ConfigService.instance.loadConfig();
   runApp(const ProviderScope(child: MyApp()));
 }
 
