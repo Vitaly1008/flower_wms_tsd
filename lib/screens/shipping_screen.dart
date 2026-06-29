@@ -54,24 +54,36 @@ class _ShippingScreenState extends ConsumerState<ShippingScreen> {
   }
 
   void _initializeScanner() {
-    print('🔵 Активация сканера на экране отгрузки');
+    // ✅ Исправленный вызов с именованными параметрами
+    BarcodeScannerService.startListening(
+      onScan: _onBarcodeScanned,
+      onError: (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('⚠️ $error'),
+              duration: const Duration(seconds: 2),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+      },
+    );
 
-    BarcodeScannerService.startListening(_onBarcodeScanned);
-
-    if (BarcodeScannerService.isListening()) {
-      print('✅ Сканер успешно активирован на экране отгрузки');
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('📷 Сканер готов. Нажмите триггер для сканирования'),
-            duration: Duration(seconds: 2),
-            backgroundColor: Colors.green,
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Row(
+            children: [
+              Icon(Icons.qr_code_scanner, color: Colors.white),
+              SizedBox(width: 8),
+              Text('Сканер готов. Нажмите триггер'),
+            ],
           ),
-        );
-      }
-    } else {
-      print('⚠️ Сканер НЕ активирован на экране отгрузки');
+          duration: Duration(seconds: 2),
+          backgroundColor: Colors.green,
+        ),
+      );
     }
   }
 
@@ -103,43 +115,20 @@ class _ShippingScreenState extends ConsumerState<ShippingScreen> {
     setState(() => _isLoading = true);
 
     try {
-      // Проверяем, не является ли штрихкод номером заказа
       if (barcode.startsWith('SO-')) {
-        print('📋 Обнаружен номер заказа: $barcode');
         await _scanOrder(barcode);
         setState(() => _isLoading = false);
         return;
       }
 
-      // Иначе это коробка
-      print('📦 Сканирование коробки: $barcode');
-
       final box = await ref.read(operationProvider.notifier).scanBox(barcode);
 
-      print('✅ Коробка #${box.boxNumber} успешно отсканирована');
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content:
-                Text('✅ Коробка #${box.boxNumber} отсканирована для отгрузки'),
-            duration: const Duration(seconds: 2),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
+      // ❌ УБРАЛИ SnackBar
+      setState(() {
+        _lastScannedBarcode = barcode;
+      });
     } catch (e) {
       print('❌ Ошибка сканирования: $e');
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('❌ $e'),
-            duration: const Duration(seconds: 3),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -453,38 +442,6 @@ class _ShippingScreenState extends ConsumerState<ShippingScreen> {
           tooltip: 'Отменить отгрузку',
         ),
         actions: [
-          // Индикатор статуса сканера
-          Container(
-            margin: const EdgeInsets.only(right: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: BarcodeScannerService.isListening()
-                  ? Colors.green.withOpacity(0.3)
-                  : Colors.red.withOpacity(0.3),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.qr_code_scanner,
-                  size: 16,
-                  color: BarcodeScannerService.isListening()
-                      ? Colors.green
-                      : Colors.red,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  BarcodeScannerService.isListening() ? 'Активен' : 'Выкл',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: BarcodeScannerService.isListening()
-                        ? Colors.green
-                        : Colors.red,
-                  ),
-                ),
-              ],
-            ),
-          ),
           IconButton(
             icon: const Icon(Icons.list),
             onPressed: _showBoxesList,

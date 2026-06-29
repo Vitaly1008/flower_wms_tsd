@@ -61,24 +61,36 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   }
 
   void _initializeScanner() {
-    print('🔵 Активация сканера на экране инвентаризации');
+    // ✅ Исправленный вызов с именованными параметрами
+    BarcodeScannerService.startListening(
+      onScan: _onBarcodeScanned,
+      onError: (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('⚠️ $error'),
+              duration: const Duration(seconds: 2),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+      },
+    );
 
-    BarcodeScannerService.startListening(_onBarcodeScanned);
-
-    if (BarcodeScannerService.isListening()) {
-      print('✅ Сканер успешно активирован на экране инвентаризации');
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('📷 Сканер готов. Нажмите триггер для сканирования'),
-            duration: Duration(seconds: 2),
-            backgroundColor: Colors.green,
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Row(
+            children: [
+              Icon(Icons.qr_code_scanner, color: Colors.white),
+              SizedBox(width: 8),
+              Text('Сканер готов. Нажмите триггер'),
+            ],
           ),
-        );
-      }
-    } else {
-      print('⚠️ Сканер НЕ активирован на экране инвентаризации');
+          duration: Duration(seconds: 2),
+          backgroundColor: Colors.green,
+        ),
+      );
     }
   }
 
@@ -138,8 +150,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   // ============================================================
 
   Future<void> _scanBoxForInventory(String barcode) async {
-    print('📊 Инвентаризация: сканирование коробки $barcode');
-
     setState(() => _isLoading = true);
 
     try {
@@ -149,33 +159,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         _selectedBox = box;
         _actualQuantity = box.quantity;
         _quantityController.text = box.quantity.toString();
+        _lastScannedBarcode = barcode; // 👈 Добавляем
       });
-
-      print(
-          '✅ Коробка #${box.boxNumber} загружена для инвентаризации. Текущее количество: ${box.quantity}');
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-                '📦 Коробка #${box.boxNumber}. Текущее количество: ${box.quantity} шт.'),
-            duration: const Duration(seconds: 2),
-            backgroundColor: Colors.blue,
-          ),
-        );
-      }
     } catch (e) {
-      print('❌ Ошибка сканирования коробки: $e');
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('❌ $e'),
-            duration: const Duration(seconds: 3),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      print('❌ Ошибка сканирования: $e');
     } finally {
       setState(() => _isLoading = false);
     }
@@ -391,40 +378,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           onPressed: _cancelOperation,
           tooltip: 'Отменить инвентаризацию',
         ),
-        actions: [
-          // Индикатор статуса сканера
-          Container(
-            margin: const EdgeInsets.only(right: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: BarcodeScannerService.isListening()
-                  ? Colors.green.withOpacity(0.3)
-                  : Colors.red.withOpacity(0.3),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.qr_code_scanner,
-                  size: 16,
-                  color: BarcodeScannerService.isListening()
-                      ? Colors.green
-                      : Colors.red,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  BarcodeScannerService.isListening() ? 'Активен' : 'Выкл',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: BarcodeScannerService.isListening()
-                        ? Colors.green
-                        : Colors.red,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),

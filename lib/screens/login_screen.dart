@@ -82,14 +82,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
-                          Icons.qr_code_scanner,
+                          Icons.inventory,
                           color: Colors.white,
                           size: 40,
                         ),
                       ),
                       const SizedBox(height: 16),
                       const Text(
-                        'Flower WMS',
+                        'ALPHA WMS', // 👈 ИЗМЕНЕНО
                         style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.bold,

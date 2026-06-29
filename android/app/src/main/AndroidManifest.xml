@@ -1,26 +1,43 @@
-<!-- android/app/src/main/AndroidManifest.xml -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     
-    <!-- Минимальные разрешения для RT40 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Для управления сканером Urovo -->
+<uses-permission android:name="android.permission.CAMERA" />
+<uses-permission android:name="com.urovo.scanner.permission.SCANNER" />
+<uses-permission android:name="com.urovo.scanservice.permission.SCANNER" />
+
+<!-- Для DataWedge -->
+<uses-permission android:name="com.symbol.datawedge.permission.GET_DATAWEDGE_PROFILE" />
+<uses-permission android:name="com.symbol.datawedge.permission.SET_DATAWEDGE_PROFILE" />
     
     <application
         android:label="Flower WMS"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
         
-        <activity android:name=".MainActivity" ...>
-            <!-- ... -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+                
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
         </activity>
         
-        <!-- ✅ Регистрируем ресивер для сканера RT40 -->
-        <receiver android:name="com.urovo.scanner.ScanReceiver">
-            <intent-filter>
-                <action android:name="com.urovo.scanner.ACTION_BARCODE_RESULT" />
-                <action android:name="com.urovo.scanner.ACTION_SCAN_RESULT" />
-                <action android:name="com.urovo.scanservice.ACTION_SCAN" />
-            </intent-filter>
-        </receiver>
-        
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
     </application>
 </manifest>

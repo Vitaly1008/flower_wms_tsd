@@ -5,6 +5,7 @@ import 'dart:async';
 import '../providers/operation_provider.dart';
 import '../services/barcode_scanner_service.dart';
 import '../widgets/custom_button.dart';
+import '../widgets/scanner_status_widget.dart';
 
 class ReceivingScreen extends ConsumerStatefulWidget {
   const ReceivingScreen({super.key});
@@ -15,12 +16,10 @@ class ReceivingScreen extends ConsumerStatefulWidget {
 
 class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
   bool _isLoading = false;
-
-  // Для дебаунса
-  Timer? _debounceTimer;
   String? _lastScannedBarcode;
+  Timer? _statusTimer;
 
-  // Контроллер для диалога ввода локации
+  // Контроллер для диалога
   final TextEditingController _locationController = TextEditingController();
 
   @override
@@ -31,119 +30,62 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
 
   @override
   void dispose() {
-    // 1. Останавливаем сканер
     BarcodeScannerService.stopListening();
-
-    // 2. Отменяем таймер дебаунса
-    _debounceTimer?.cancel();
-
-    // 3. Освобождаем контроллеры
+    _statusTimer?.cancel();
     _locationController.dispose();
-
     super.dispose();
   }
 
   Future<void> _initializeScreen() async {
-    print('📌 Инициализация экрана приемки');
-
-    // 1. Запускаем операцию
     await _startOperation();
-
-    // 2. Активируем сканер
     _initializeScanner();
+
+    // Обновляем статус каждые 2 секунды
+    _statusTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
+      if (mounted) setState(() {});
+    });
   }
 
   void _initializeScanner() {
-    print('🔵 Активация сканера на экране приемки');
+    BarcodeScannerService.startListening(
+      onScan: _onBarcodeScanned,
+      onError: (error) {
+        // ❌ УБРАЛИ SnackBar с ошибкой
+        print('⚠️ Ошибка сканера: $error');
+      },
+    );
 
-    // Активируем сканер с обработчиком
-    BarcodeScannerService.startListening(_onBarcodeScanned);
-
-    // Проверяем статус
-    if (BarcodeScannerService.isListening()) {
-      print('✅ Сканер успешно активирован на экране приемки');
-
-      // Показываем уведомление пользователю
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('📷 Сканер готов. Нажмите триггер для сканирования'),
-            duration: Duration(seconds: 2),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
-    } else {
-      print('⚠️ Сканер НЕ активирован на экране приемки');
-    }
+    // ❌ УБРАЛИ SnackBar "Сканер готов. Нажмите триггер"
+    print('✅ Сканер активирован');
   }
 
   void _onBarcodeScanned(String barcode) {
-    // Дебаунс - предотвращает множественные сканирования
-    if (_debounceTimer?.isActive ?? false) {
-      print('⏳ Дебаунс: пропускаем повторное сканирование: $barcode');
-      return;
-    }
-
-    // Проверяем на дубликаты
-    if (_lastScannedBarcode == barcode) {
-      print('🔄 Повторный штрихкод: $barcode (игнорируем)');
-      return;
-    }
-
-    _lastScannedBarcode = barcode;
-
-    // Таймер дебаунса 500ms
-    _debounceTimer = Timer(const Duration(milliseconds: 500), () {
-      _lastScannedBarcode = null;
+    // Визуальная обратная связь
+    setState(() {
+      _lastScannedBarcode = barcode;
     });
 
-    print('📷 Сканирование на экране приемки: $barcode');
-
-    // Обработка сканирования
+    // Обработка
     _handleScannedBarcode(barcode);
   }
 
   Future<void> _handleScannedBarcode(String barcode) async {
-    if (barcode.isEmpty) {
-      print('⚠️ Пустой штрихкод, игнорируем');
-      return;
-    }
+    if (barcode.isEmpty) return;
 
     setState(() => _isLoading = true);
 
     try {
-      print('🔄 Обработка штрихкода: $barcode');
-
       final box = await ref.read(operationProvider.notifier).scanBox(barcode);
 
-      print('✅ Коробка #${box.boxNumber} успешно отсканирована');
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-                '✅ Коробка #${box.boxNumber} отсканирована (${box.productName})'),
-            duration: const Duration(seconds: 2),
-            backgroundColor: Colors.green,
-          ),
-        );
-
-        // Виброотклик
-        // HapticFeedback.mediumImpact();
-      }
+      // ❌ УБРАЛИ SnackBar
+      // Только обновляем последний штрихкод
+      setState(() {
+        _lastScannedBarcode = barcode;
+      });
     } catch (e) {
+      // ❌ УБРАЛИ SnackBar с ошибкой
+      // Ошибка будет видна в интерфейсе
       print('❌ Ошибка сканирования: $e');
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('❌ $e'),
-            duration: const Duration(seconds: 3),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -151,14 +93,8 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
 
   Future<void> _startOperation() async {
     try {
-      print('🚀 Запуск операции приемки');
-
       await ref.read(operationProvider.notifier).startOperation('Receiving');
-
-      print('✅ Операция приемки успешно запущена');
     } catch (e) {
-      print('❌ Ошибка запуска операции: $e');
-
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -172,8 +108,6 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
 
   // Ручной ввод локации
   Future<void> _scanLocationManual() async {
-    print('📍 Открытие диалога ручного ввода локации');
-
     String? result;
     _locationController.clear();
 
@@ -215,10 +149,7 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
     );
 
     if (result != null && result!.isNotEmpty) {
-      print('📍 Установка локации: $result');
-
       ref.read(operationProvider.notifier).scanLocation(result!);
-
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -235,11 +166,7 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
   Future<void> _confirmReceiving() async {
     final state = ref.read(operationProvider);
 
-    print('📋 Подтверждение приемки. Коробок: ${state.scannedBoxes.length}');
-
     if (state.scannedBoxes.isEmpty) {
-      print('⚠️ Попытка подтвердить пустую приемку');
-
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -255,14 +182,9 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
     setState(() => _isLoading = true);
 
     try {
-      print('🔄 Отправка подтверждения приемки...');
-
       await ref.read(operationProvider.notifier).confirmOperation(
             comment: 'Приемка через ТСД',
           );
-
-      print(
-          '✅ Приемка успешно подтверждена. Коробок: ${state.scannedBoxes.length}');
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -272,13 +194,9 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
             backgroundColor: Colors.green,
           ),
         );
-
-        // Возвращаемся на главный экран
         Navigator.pop(context);
       }
     } catch (e) {
-      print('❌ Ошибка подтверждения приемки: $e');
-
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -295,21 +213,13 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
 
   // Отмена операции
   Future<void> _cancelOperation() async {
-    print('❌ Отмена операции приемки');
-
     try {
       await ref.read(operationProvider.notifier).cancelOperation();
-
-      print('✅ Операция отменена');
-
       if (mounted) {
-        // Останавливаем сканер перед переходом
         BarcodeScannerService.stopListening();
         Navigator.pop(context);
       }
     } catch (e) {
-      print('❌ Ошибка отмены: $e');
-
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -323,15 +233,12 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
 
   // Удаление коробки из списка
   void _removeBox(int index) {
-    print('🗑️ Удаление коробки #${index + 1} из списка');
     ref.read(operationProvider.notifier).removeBox(index);
   }
 
   // Показать список коробок
   void _showBoxesList() {
     final state = ref.read(operationProvider);
-
-    print('📋 Открытие списка коробок (${state.scannedBoxes.length} шт.)');
 
     showModalBottomSheet(
       context: context,
@@ -430,38 +337,6 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
           tooltip: 'Отменить приемку',
         ),
         actions: [
-          // Индикатор статуса сканера
-          Container(
-            margin: const EdgeInsets.only(right: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: BarcodeScannerService.isListening()
-                  ? Colors.green.withOpacity(0.3)
-                  : Colors.red.withOpacity(0.3),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.qr_code_scanner,
-                  size: 16,
-                  color: BarcodeScannerService.isListening()
-                      ? Colors.green
-                      : Colors.red,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  BarcodeScannerService.isListening() ? 'Активен' : 'Выкл',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: BarcodeScannerService.isListening()
-                        ? Colors.green
-                        : Colors.red,
-                  ),
-                ),
-              ],
-            ),
-          ),
           IconButton(
             icon: const Icon(Icons.list),
             onPressed: _showBoxesList,
@@ -473,6 +348,49 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
         padding: const EdgeInsets.all(16.0),
         child: Column(
           children: [
+            // Индикатор последнего сканирования
+            if (_lastScannedBarcode != null)
+              Container(
+                padding: const EdgeInsets.all(12),
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: Colors.green[50],
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.green[300]!),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_circle, color: Colors.green),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Последний штрихкод:',
+                            style: TextStyle(fontSize: 12, color: Colors.grey),
+                          ),
+                          Text(
+                            _lastScannedBarcode!,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.clear, size: 20),
+                      onPressed: () =>
+                          setState(() => _lastScannedBarcode = null),
+                    ),
+                  ],
+                ),
+              ),
+
             // Информация о сессии
             Card(
               elevation: 2,
@@ -512,29 +430,11 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
                     Container(width: 1, height: 40, color: Colors.grey[300]),
                     Column(
                       children: [
-                        const Text('Статус',
+                        const Text('Сканер',
                             style: TextStyle(color: Colors.grey)),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: BarcodeScannerService.isListening()
-                                ? Colors.green[100]
-                                : Colors.red[100],
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            BarcodeScannerService.isListening()
-                                ? 'Сканер активен'
-                                : 'Сканер выкл',
-                            style: TextStyle(
-                              color: BarcodeScannerService.isListening()
-                                  ? Colors.green
-                                  : Colors.red,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          ),
+                        const ScannerStatusWidget(
+                          showLabel: true,
+                          size: 16,
                         ),
                       ],
                     ),
@@ -560,6 +460,7 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
                     color: BarcodeScannerService.isListening()
                         ? Colors.blue[700]
                         : Colors.grey,
+                    size: 32,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -594,8 +495,8 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
                   ),
                   if (_isLoading)
                     const SizedBox(
-                      height: 20,
-                      width: 20,
+                      height: 24,
+                      width: 24,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: Colors.blue,

@@ -1,13 +1,17 @@
 import 'package:dio/dio.dart';
-
 import '../utils/constants.dart';
 import 'secure_storage.dart';
+import 'logger_service.dart';
+import 'offline_service.dart';
 
 class ApiService {
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
 
   late Dio _dio;
+  final LoggerService _logger = LoggerService();
+  final OfflineService _offlineService = OfflineService();
+  bool _isOffline = false;
 
   ApiService._internal() {
     _dio = Dio(BaseOptions(
@@ -30,9 +34,20 @@ class ApiService {
           return handler.next(options);
         },
         onError: (error, handler) async {
+          await _logger.logError(
+            'Dio Error: ${error.message}',
+            stackTrace: error.stackTrace,
+          );
+
+          if (error.type == DioExceptionType.connectionTimeout ||
+              error.type == DioExceptionType.receiveTimeout ||
+              error.type == DioExceptionType.connectionError) {
+            _isOffline = true;
+            LoggerService.warning('🌐 Офлайн-режим: ${error.message}');
+          }
+
           if (error.response?.statusCode == 401) {
             await SecureStorageService().clear();
-            // TODO: Перенаправить на экран логина
           }
           return handler.next(error);
         },
@@ -40,9 +55,9 @@ class ApiService {
     );
   }
 
-  // =============================================
+  // ============================================================
   // БАЗОВЫЕ МЕТОДЫ
-  // =============================================
+  // ============================================================
 
   Future<Response> post(
     String path, {
@@ -83,9 +98,55 @@ class ApiService {
     return await _dio.delete(path, options: options);
   }
 
-  // =============================================
-  // ОПЕРАЦИИ ТСД
-  // =============================================
+  // ============================================================
+  // МЕТОД С ОФЛАЙН-ПОДДЕРЖКОЙ
+  // ============================================================
+
+  Future<Map<String, dynamic>> requestWithOfflineSupport({
+    required String method,
+    required String path,
+    Map<String, dynamic>? data,
+    Map<String, dynamic>? queryParameters,
+    String? operationType,
+    String? barcode,
+  }) async {
+    try {
+      final response = await _dio.request(
+        path,
+        options: Options(method: method),
+        data: data,
+        queryParameters: queryParameters,
+      );
+
+      _isOffline = false;
+      return response.data;
+    } on DioException catch (e) {
+      // Если ошибка сети и у нас есть данные для офлайн-сохранения
+      if (_isOffline && operationType != null) {
+        LoggerService.info('💾 Сохранение в офлайн: $operationType');
+
+        await _offlineService.saveTransaction(
+          operationType: operationType,
+          barcode: barcode ?? 'unknown',
+          payload: data ?? {},
+          deviceId: AppConstants.deviceId,
+        );
+
+        return {
+          'success': false,
+          'offline': true,
+          'message': 'Операция сохранена для синхронизации',
+          'data': data,
+        };
+      }
+
+      rethrow;
+    }
+  }
+
+  // ============================================================
+  // ОПЕРАЦИИ ТСД (С ОФЛАЙН-ПОДДЕРЖКОЙ)
+  // ============================================================
 
   /// Начать операцию
   Future<Map<String, dynamic>> startOperation({
@@ -94,18 +155,19 @@ class ApiService {
     String? context,
   }) async {
     try {
-      final response = await post(
-        ApiEndpoints.startOperation,
+      return await requestWithOfflineSupport(
+        method: 'POST',
+        path: ApiEndpoints.startOperation,
         data: {
           'operationType': operationType,
           'context': context,
         },
-        headers: {
-          'deviceId': deviceId,
-        },
+        operationType: 'start_operation',
+        barcode: operationType,
       );
-      return response.data;
     } on DioException catch (e) {
+      LoggerService.error(
+          'Ошибка начала операции: ${e.response?.data['message'] ?? e.message}');
       throw Exception(
           'Ошибка начала операции: ${e.response?.data['message'] ?? e.message}');
     }
@@ -119,22 +181,22 @@ class ApiService {
     String? comment,
   }) async {
     try {
-      final response = await post(
-        ApiEndpoints.scan,
+      return await requestWithOfflineSupport(
+        method: 'POST',
+        path: ApiEndpoints.scan,
         data: {
           'barcode': barcode,
           'deviceId': deviceId,
           'quantity': quantity,
           'comment': comment,
         },
-        headers: {
-          'deviceId': deviceId,
-        },
+        operationType: 'scan',
+        barcode: barcode,
       );
-      return response.data;
     } on DioException catch (e) {
-      throw Exception(
-          'Ошибка сканирования: ${e.response?.data['message'] ?? e.message}');
+      LoggerService.error('Dio ошибка: ${e.response?.data}');
+      final errorMessage = e.response?.data?['message'] ?? e.message;
+      throw Exception('Ошибка сканирования: $errorMessage');
     }
   }
 
@@ -144,17 +206,18 @@ class ApiService {
     String? comment,
   }) async {
     try {
-      final response = await post(
-        ApiEndpoints.confirmOperation,
+      return await requestWithOfflineSupport(
+        method: 'POST',
+        path: ApiEndpoints.confirmOperation,
         data: {
           'comment': comment,
         },
-        headers: {
-          'deviceId': deviceId,
-        },
+        operationType: 'confirm_operation',
+        barcode: 'confirm',
       );
-      return response.data;
     } on DioException catch (e) {
+      LoggerService.error(
+          'Ошибка подтверждения: ${e.response?.data['message'] ?? e.message}');
       throw Exception(
           'Ошибка подтверждения: ${e.response?.data['message'] ?? e.message}');
     }
@@ -165,17 +228,49 @@ class ApiService {
     required String deviceId,
   }) async {
     try {
-      final response = await post(
-        ApiEndpoints.endOperation,
+      return await requestWithOfflineSupport(
+        method: 'POST',
+        path: ApiEndpoints.endOperation,
         data: {},
-        headers: {
-          'deviceId': deviceId,
-        },
+        operationType: 'end_operation',
+        barcode: 'end',
       );
-      return response.data;
     } on DioException catch (e) {
+      LoggerService.error(
+          'Ошибка завершения: ${e.response?.data['message'] ?? e.message}');
       throw Exception(
           'Ошибка завершения: ${e.response?.data['message'] ?? e.message}');
+    }
+  }
+
+  /// Синхронизация офлайн-транзакции
+  Future<Map<String, dynamic>> syncOfflineTransaction({
+    required String transactionId,
+    required String operationType,
+    required String barcode,
+    required Map<String, dynamic> payload,
+  }) async {
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.scan,
+        data: {
+          'barcode': barcode,
+          'deviceId': AppConstants.deviceId,
+          ...payload,
+        },
+      );
+
+      return {
+        'success': true,
+        'data': response.data,
+      };
+    } on DioException catch (e) {
+      LoggerService.error(
+          'Ошибка синхронизации: ${e.response?.data['message'] ?? e.message}');
+      return {
+        'success': false,
+        'message': e.response?.data['message'] ?? e.message,
+      };
     }
   }
 
@@ -188,6 +283,8 @@ class ApiService {
       if (e.response?.statusCode == 404) {
         throw Exception('Коробка с штрихкодом $barcode не найдена');
       }
+      LoggerService.error(
+          'Ошибка получения информации о коробке: ${e.message}');
       throw Exception('Ошибка получения информации о коробке: ${e.message}');
     }
   }
@@ -201,6 +298,7 @@ class ApiService {
       if (e.response?.statusCode == 404) {
         throw Exception('Заказ $orderNumber не найден');
       }
+      LoggerService.error('Ошибка получения информации о заказе: ${e.message}');
       throw Exception('Ошибка получения информации о заказе: ${e.message}');
     }
   }
