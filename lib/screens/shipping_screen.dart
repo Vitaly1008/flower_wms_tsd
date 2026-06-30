@@ -449,192 +449,194 @@ class _ShippingScreenState extends ConsumerState<ShippingScreen> {
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            // Информация о сессии
-            Card(
-              elevation: 2,
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            children: [
+              // Информация о сессии
+              Card(
+                elevation: 2,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      Column(
+                        children: [
+                          const Text('Коробок',
+                              style: TextStyle(color: Colors.grey)),
+                          Text(
+                            '${state.scannedBoxes.length}',
+                            style: const TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Container(width: 1, height: 40, color: Colors.grey[300]),
+                      Column(
+                        children: [
+                          const Text('Заказ',
+                              style: TextStyle(color: Colors.grey)),
+                          Text(
+                            state.orderNumber ?? 'Нет',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: state.orderNumber != null
+                                  ? Colors.blue
+                                  : Colors.grey,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Container(width: 1, height: 40, color: Colors.grey[300]),
+                      Column(
+                        children: [
+                          const Text('Статус',
+                              style: TextStyle(color: Colors.grey)),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: BarcodeScannerService.isListening()
+                                  ? Colors.green[100]
+                                  : Colors.red[100],
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              BarcodeScannerService.isListening()
+                                  ? 'Сканер активен'
+                                  : 'Сканер выкл',
+                              style: TextStyle(
+                                color: BarcodeScannerService.isListening()
+                                    ? Colors.green
+                                    : Colors.red,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Информация о сканировании
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: BarcodeScannerService.isListening()
+                      ? Colors.blue[50]
+                      : Colors.grey[200],
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    Column(
-                      children: [
-                        const Text('Коробок',
-                            style: TextStyle(color: Colors.grey)),
-                        Text(
-                          '${state.scannedBoxes.length}',
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
+                    Icon(
+                      Icons.qr_code_scanner,
+                      color: BarcodeScannerService.isListening()
+                          ? Colors.blue[700]
+                          : Colors.grey,
                     ),
-                    Container(width: 1, height: 40, color: Colors.grey[300]),
-                    Column(
-                      children: [
-                        const Text('Заказ',
-                            style: TextStyle(color: Colors.grey)),
-                        Text(
-                          state.orderNumber ?? 'Нет',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: state.orderNumber != null
-                                ? Colors.blue
-                                : Colors.grey,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Container(width: 1, height: 40, color: Colors.grey[300]),
-                    Column(
-                      children: [
-                        const Text('Статус',
-                            style: TextStyle(color: Colors.grey)),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: BarcodeScannerService.isListening()
-                                ? Colors.green[100]
-                                : Colors.red[100],
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
                             BarcodeScannerService.isListening()
-                                ? 'Сканер активен'
-                                : 'Сканер выкл',
+                                ? '📷 Сканируйте штрихкод'
+                                : '⚠️ Сканер не активен',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: BarcodeScannerService.isListening()
+                                  ? Colors.black87
+                                  : Colors.grey,
+                            ),
+                          ),
+                          Text(
+                            BarcodeScannerService.isListening()
+                                ? 'Нажмите триггер для сканирования коробки или заказа'
+                                : 'Пожалуйста, перезапустите приложение',
                             style: TextStyle(
                               color: BarcodeScannerService.isListening()
-                                  ? Colors.green
-                                  : Colors.red,
-                              fontWeight: FontWeight.bold,
+                                  ? Colors.grey[600]
+                                  : Colors.grey,
                               fontSize: 12,
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
+                    if (_isLoading)
+                      const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.blue,
+                        ),
+                      ),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
 
-            // Информация о сканировании
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: BarcodeScannerService.isListening()
-                    ? Colors.blue[50]
-                    : Colors.grey[200],
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
+              // Кнопки
+              Row(
                 children: [
-                  Icon(
-                    Icons.qr_code_scanner,
-                    color: BarcodeScannerService.isListening()
-                        ? Colors.blue[700]
-                        : Colors.grey,
+                  Expanded(
+                    child: CustomButton(
+                      onPressed: _scanOrderManual,
+                      text: '📋 Ввести заказ',
+                      isPrimary: false,
+                      isLoading: _isLoading || state.isLoading,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          BarcodeScannerService.isListening()
-                              ? '📷 Сканируйте штрихкод'
-                              : '⚠️ Сканер не активен',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            color: BarcodeScannerService.isListening()
-                                ? Colors.black87
-                                : Colors.grey,
-                          ),
-                        ),
-                        Text(
-                          BarcodeScannerService.isListening()
-                              ? 'Нажмите триггер для сканирования коробки или заказа'
-                              : 'Пожалуйста, перезапустите приложение',
-                          style: TextStyle(
-                            color: BarcodeScannerService.isListening()
-                                ? Colors.grey[600]
-                                : Colors.grey,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
+                    child: CustomButton(
+                      onPressed: _confirmShipping,
+                      text: '✅ Отгрузить',
+                      isPrimary: true,
+                      isLoading: _isLoading || state.isLoading,
                     ),
                   ),
-                  if (_isLoading)
-                    const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.blue,
-                      ),
-                    ),
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
+              const Spacer(),
 
-            // Кнопки
-            Row(
-              children: [
-                Expanded(
-                  child: CustomButton(
-                    onPressed: _scanOrderManual,
-                    text: '📋 Ввести заказ',
-                    isPrimary: false,
-                    isLoading: _isLoading || state.isLoading,
+              // Кнопка списка и отмена
+              Row(
+                children: [
+                  Expanded(
+                    child: CustomButton(
+                      onPressed: _showBoxesList,
+                      text: '📋 Список (${state.scannedBoxes.length})',
+                      isPrimary: false,
+                      isLoading: false,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: CustomButton(
-                    onPressed: _confirmShipping,
-                    text: '✅ Отгрузить',
-                    isPrimary: true,
-                    isLoading: _isLoading || state.isLoading,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: CustomButton(
+                      onPressed: _cancelOperation,
+                      text: '❌ Отмена',
+                      isPrimary: false,
+                      isLoading: _isLoading || state.isLoading,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const Spacer(),
-
-            // Кнопка списка и отмена
-            Row(
-              children: [
-                Expanded(
-                  child: CustomButton(
-                    onPressed: _showBoxesList,
-                    text: '📋 Список (${state.scannedBoxes.length})',
-                    isPrimary: false,
-                    isLoading: false,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: CustomButton(
-                    onPressed: _cancelOperation,
-                    text: '❌ Отмена',
-                    isPrimary: false,
-                    isLoading: _isLoading || state.isLoading,
-                  ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

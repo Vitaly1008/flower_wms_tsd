@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/auth_service.dart';
 import '../widgets/custom_button.dart';
+import '../services/logger_service.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -30,15 +31,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _passwordController.text.trim(),
       );
 
+      LoggerService.success('✅ Успешный вход');
+
       if (mounted) {
+        // Переходим на главный экран
         Navigator.pushReplacementNamed(context, '/home');
       }
     } catch (e) {
+      LoggerService.error('❌ Ошибка входа: $e');
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.toString()),
+            content: Text('❌ ${e.toString().replaceFirst('Exception: ', '')}'),
             backgroundColor: Colors.red,
+            duration: const Duration(seconds: 3),
           ),
         );
       }
@@ -89,7 +96,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                       const SizedBox(height: 16),
                       const Text(
-                        'ALPHA WMS', // 👈 ИЗМЕНЕНО
+                        'ALPHA WMS',
                         style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.bold,

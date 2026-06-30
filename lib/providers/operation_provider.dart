@@ -103,6 +103,14 @@ class OperationNotifier extends StateNotifier<OperationState> {
   Future<Box> scanBox(String barcode) async {
     print('📷 scanBox: $barcode');
 
+    // 👇 ПРОВЕРКА: уже сканировали эту коробку?
+    final alreadyScanned =
+        state.scannedBoxes.any((box) => box.barcode == barcode);
+    if (alreadyScanned) {
+      LoggerService.warning('⚠️ Коробка с ШК $barcode уже отсканирована');
+      throw Exception('Коробка уже отсканирована');
+    }
+
     try {
       final result = await _api.scanBarcode(
         barcode: barcode,

@@ -96,7 +96,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ALPHA WMS'),
+        title: null,
         actions: [
           const PendingBadge(),
           const SizedBox(width: 4),
@@ -143,7 +143,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 20),
+                /*const SizedBox(height: 20),
                 const Text(
                   '📦 Выберите операцию',
                   style: TextStyle(
@@ -152,7 +152,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 40),
+                const SizedBox(height: 40),*/
                 _buildOperationButton(
                   icon: Icons.inbox,
                   title: '📥 Приемка',

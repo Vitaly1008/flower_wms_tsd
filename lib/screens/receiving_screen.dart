@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
 
 import '../providers/operation_provider.dart';
 import '../services/barcode_scanner_service.dart';
 import '../widgets/custom_button.dart';
-import '../widgets/scanner_status_widget.dart';
+import '../services/logger_service.dart';
 
 class ReceivingScreen extends ConsumerStatefulWidget {
   const ReceivingScreen({super.key});
@@ -19,9 +20,6 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
   String? _lastScannedBarcode;
   Timer? _statusTimer;
 
-  // Контроллер для диалога
-  final TextEditingController _locationController = TextEditingController();
-
   @override
   void initState() {
     super.initState();
@@ -32,40 +30,28 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
   void dispose() {
     BarcodeScannerService.stopListening();
     _statusTimer?.cancel();
-    _locationController.dispose();
     super.dispose();
   }
 
   Future<void> _initializeScreen() async {
     await _startOperation();
     _initializeScanner();
-
-    // Обновляем статус каждые 2 секунды
-    _statusTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
-      if (mounted) setState(() {});
-    });
   }
 
   void _initializeScanner() {
     BarcodeScannerService.startListening(
       onScan: _onBarcodeScanned,
       onError: (error) {
-        // ❌ УБРАЛИ SnackBar с ошибкой
-        print('⚠️ Ошибка сканера: $error');
+        LoggerService.error('Ошибка сканера: $error');
       },
     );
-
-    // ❌ УБРАЛИ SnackBar "Сканер готов. Нажмите триггер"
-    print('✅ Сканер активирован');
+    LoggerService.info('✅ Сканер активирован');
   }
 
   void _onBarcodeScanned(String barcode) {
-    // Визуальная обратная связь
     setState(() {
       _lastScannedBarcode = barcode;
     });
-
-    // Обработка
     _handleScannedBarcode(barcode);
   }
 
@@ -77,15 +63,24 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
     try {
       final box = await ref.read(operationProvider.notifier).scanBox(barcode);
 
-      // ❌ УБРАЛИ SnackBar
-      // Только обновляем последний штрихкод
-      setState(() {
-        _lastScannedBarcode = barcode;
-      });
+      // Виброотклик
+      try {
+        HapticFeedback.lightImpact();
+      } catch (e) {
+        // Игнорируем
+      }
     } catch (e) {
-      // ❌ УБРАЛИ SnackBar с ошибкой
-      // Ошибка будет видна в интерфейсе
-      print('❌ Ошибка сканирования: $e');
+      LoggerService.error('Ошибка сканирования: $e');
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ ${e.toString().replaceFirst('Exception: ', '')}'),
+            duration: const Duration(seconds: 2),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -95,10 +90,11 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
     try {
       await ref.read(operationProvider.notifier).startOperation('Receiving');
     } catch (e) {
+      LoggerService.error('Ошибка запуска операции: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('❌ Ошибка: $e'),
+            content: Text('❌ $e'),
             backgroundColor: Colors.red,
           ),
         );
@@ -106,17 +102,17 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
     }
   }
 
-  // Ручной ввод локации
-  Future<void> _scanLocationManual() async {
-    String? result;
-    _locationController.clear();
+  Future<void> _showLocationInput() async {
+    final state = ref.read(operationProvider);
+    final TextEditingController controller =
+        TextEditingController(text: state.currentLocation);
 
-    await showDialog(
+    final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('📍 Введите код локации'),
         content: TextField(
-          controller: _locationController,
+          controller: controller,
           autofocus: true,
           decoration: const InputDecoration(
             hintText: 'Например: A-01',
@@ -125,8 +121,7 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
           ),
           onSubmitted: (value) {
             if (value.isNotEmpty) {
-              result = value;
-              Navigator.pop(context);
+              Navigator.pop(context, value);
             }
           },
         ),
@@ -137,9 +132,8 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              if (_locationController.text.isNotEmpty) {
-                result = _locationController.text;
-                Navigator.pop(context);
+              if (controller.text.isNotEmpty) {
+                Navigator.pop(context, controller.text);
               }
             },
             child: const Text('Подтвердить'),
@@ -148,13 +142,13 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
       ),
     );
 
-    if (result != null && result!.isNotEmpty) {
-      ref.read(operationProvider.notifier).scanLocation(result!);
+    if (result != null && result.isNotEmpty) {
+      ref.read(operationProvider.notifier).scanLocation(result);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('📍 Локация изменена на $result'),
-            duration: const Duration(seconds: 2),
+            duration: const Duration(seconds: 1),
             backgroundColor: Colors.blue,
           ),
         );
@@ -162,7 +156,6 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
     }
   }
 
-  // Подтверждение приемки
   Future<void> _confirmReceiving() async {
     final state = ref.read(operationProvider);
 
@@ -190,10 +183,11 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('✅ Принято ${state.scannedBoxes.length} коробок'),
-            duration: const Duration(seconds: 3),
+            duration: const Duration(seconds: 2),
             backgroundColor: Colors.green,
           ),
         );
+        _lastScannedBarcode = null;
         Navigator.pop(context);
       }
     } catch (e) {
@@ -211,7 +205,6 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
     }
   }
 
-  // Отмена операции
   Future<void> _cancelOperation() async {
     try {
       await ref.read(operationProvider.notifier).cancelOperation();
@@ -220,23 +213,14 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('❌ Ошибка отмены: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      LoggerService.error('Ошибка отмены: $e');
     }
   }
 
-  // Удаление коробки из списка
   void _removeBox(int index) {
     ref.read(operationProvider.notifier).removeBox(index);
   }
 
-  // Показать список коробок
   void _showBoxesList() {
     final state = ref.read(operationProvider);
 
@@ -300,7 +284,7 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
                                 children: [
                                   Text('${box.productName} | ${box.grade}'),
                                   Text(
-                                    '${box.quantity} шт. | 📍 ${box.locationCode ?? state.currentLocation}',
+                                    '${box.quantity} шт.',
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                 ],
@@ -344,208 +328,155 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            // Индикатор последнего сканирования
-            if (_lastScannedBarcode != null)
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            children: [
+              // Информационное поле
               Container(
-                padding: const EdgeInsets.all(12),
-                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.green[50],
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.green[300]!),
+                  color: _lastScannedBarcode != null
+                      ? Colors.green[50]
+                      : Colors.grey[100],
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: _lastScannedBarcode != null
+                        ? Colors.green[300]!
+                        : Colors.grey[300]!,
+                  ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.check_circle, color: Colors.green),
-                    const SizedBox(width: 8),
+                    Icon(
+                      _lastScannedBarcode != null
+                          ? Icons.check_circle
+                          : Icons.qr_code_scanner,
+                      color: _lastScannedBarcode != null
+                          ? Colors.green
+                          : Colors.grey,
+                      size: 28,
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Последний штрихкод:',
-                            style: TextStyle(fontSize: 12, color: Colors.grey),
-                          ),
                           Text(
-                            _lastScannedBarcode!,
-                            style: const TextStyle(
+                            _lastScannedBarcode != null
+                                ? '✅ Отсканировано: $_lastScannedBarcode'
+                                : '📷 Ожидание сканирования',
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
+                              color: _lastScannedBarcode != null
+                                  ? Colors.black87
+                                  : Colors.grey,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
+                          if (_lastScannedBarcode != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Коробка добавлена в список',
+                              style: TextStyle(
+                                color: Colors.grey[600],
+                                fontSize: 12,
+                              ),
+                            ),
+                          ] else ...[
+                            Text(
+                              'Нажмите триггер для сканирования',
+                              style: TextStyle(
+                                color: Colors.grey[600],
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.clear, size: 20),
-                      onPressed: () =>
-                          setState(() => _lastScannedBarcode = null),
-                    ),
                   ],
                 ),
               ),
+              const SizedBox(height: 16),
 
-            // Информация о сессии
-            Card(
-              elevation: 2,
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    Column(
-                      children: [
-                        const Text('Коробок',
-                            style: TextStyle(color: Colors.grey)),
-                        Text(
-                          '${state.scannedBoxes.length}',
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
+              // Информация о сессии
+              Card(
+                elevation: 2,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      Column(
+                        children: [
+                          const Text('Коробок',
+                              style: TextStyle(color: Colors.grey)),
+                          Text(
+                            '${state.scannedBoxes.length}',
+                            style: const TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    Container(width: 1, height: 40, color: Colors.grey[300]),
-                    Column(
-                      children: [
-                        const Text('Локация',
-                            style: TextStyle(color: Colors.grey)),
-                        Text(
-                          state.currentLocation,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.blue,
+                        ],
+                      ),
+                      Container(width: 1, height: 40, color: Colors.grey[300]),
+                      Column(
+                        children: [
+                          const Text('Локация',
+                              style: TextStyle(color: Colors.grey)),
+                          GestureDetector(
+                            onTap: _showLocationInput,
+                            child: Text(
+                              state.currentLocation,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.blue,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    Container(width: 1, height: 40, color: Colors.grey[300]),
-                    Column(
-                      children: [
-                        const Text('Сканер',
-                            style: TextStyle(color: Colors.grey)),
-                        const ScannerStatusWidget(
-                          showLabel: true,
-                          size: 16,
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
 
-            // Информация о сканировании
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: BarcodeScannerService.isListening()
-                    ? Colors.blue[50]
-                    : Colors.grey[200],
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
+              // Кнопки действий
+              Row(
                 children: [
-                  Icon(
-                    Icons.qr_code_scanner,
-                    color: BarcodeScannerService.isListening()
-                        ? Colors.blue[700]
-                        : Colors.grey,
-                    size: 32,
+                  Expanded(
+                    child: CustomButton(
+                      onPressed: _showBoxesList,
+                      text: '📋 Список (${state.scannedBoxes.length})',
+                      isPrimary: false,
+                      isLoading: false,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          BarcodeScannerService.isListening()
-                              ? '📷 Сканируйте штрихкод'
-                              : '⚠️ Сканер не активен',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            color: BarcodeScannerService.isListening()
-                                ? Colors.black87
-                                : Colors.grey,
-                          ),
-                        ),
-                        Text(
-                          BarcodeScannerService.isListening()
-                              ? 'Нажмите триггер на ТСД для сканирования коробки'
-                              : 'Пожалуйста, перезапустите приложение',
-                          style: TextStyle(
-                            color: BarcodeScannerService.isListening()
-                                ? Colors.grey[600]
-                                : Colors.grey,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
+                    child: CustomButton(
+                      onPressed: _confirmReceiving,
+                      text: '✅ Принять',
+                      isPrimary: true,
+                      isLoading: _isLoading || state.isLoading,
                     ),
                   ),
-                  if (_isLoading)
-                    const SizedBox(
-                      height: 24,
-                      width: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.blue,
-                      ),
-                    ),
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-
-            // Кнопка ручного ввода локации
-            CustomButton(
-              onPressed: _scanLocationManual,
-              text: '📍 Ввести локацию вручную',
-              isPrimary: false,
-              isLoading: _isLoading || state.isLoading,
-            ),
-            const Spacer(),
-
-            // Кнопки действий
-            Row(
-              children: [
-                Expanded(
-                  child: CustomButton(
-                    onPressed: _showBoxesList,
-                    text: '📋 Список (${state.scannedBoxes.length})',
-                    isPrimary: false,
-                    isLoading: false,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: CustomButton(
-                    onPressed: _confirmReceiving,
-                    text: '✅ Принять',
-                    isPrimary: true,
-                    isLoading: _isLoading || state.isLoading,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            CustomButton(
-              onPressed: _cancelOperation,
-              text: '❌ Отмена',
-              isPrimary: false,
-              isLoading: _isLoading || state.isLoading,
-            ),
-          ],
+              const SizedBox(height: 12),
+              CustomButton(
+                onPressed: _cancelOperation,
+                text: '❌ Отмена',
+                isPrimary: false,
+                isLoading: _isLoading || state.isLoading,
+              ),
+            ],
+          ),
         ),
       ),
     );

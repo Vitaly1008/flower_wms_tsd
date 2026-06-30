@@ -379,173 +379,176 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           tooltip: 'Отменить инвентаризацию',
         ),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            // Переключатель режимов
-            Row(
-              children: [
-                Expanded(
-                  child: CustomButton(
-                    onPressed: () => _switchMode(Mode.inventory),
-                    text: '📊 Инвентаризация',
-                    isPrimary: _currentMode == Mode.inventory,
-                    isLoading: false,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          // 👈 ДОБАВЛЯЕМ
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            children: [
+              // Переключатель режимов
+              Row(
+                children: [
+                  Expanded(
+                    child: CustomButton(
+                      onPressed: () => _switchMode(Mode.inventory),
+                      text: '📊 Инвентаризация',
+                      isPrimary: _currentMode == Mode.inventory,
+                      isLoading: false,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: CustomButton(
-                    onPressed: () => _switchMode(Mode.move),
-                    text: '🔄 Перемещение',
-                    isPrimary: _currentMode == Mode.move,
-                    isLoading: false,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: CustomButton(
+                      onPressed: () => _switchMode(Mode.move),
+                      text: '🔄 Перемещение',
+                      isPrimary: _currentMode == Mode.move,
+                      isLoading: false,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+                ],
+              ),
+              const SizedBox(height: 16),
 
-            // Информация о состоянии
-            Card(
-              elevation: 2,
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        Column(
-                          children: [
-                            const Text('Коробка',
-                                style: TextStyle(color: Colors.grey)),
-                            Text(
-                              _selectedBox != null
-                                  ? '#${_selectedBox!.boxNumber}'
-                                  : 'Не выбрана',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: _selectedBox != null
-                                    ? Colors.blue
-                                    : Colors.grey,
+              // Информация о состоянии
+              Card(
+                elevation: 2,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          Column(
+                            children: [
+                              const Text('Коробка',
+                                  style: TextStyle(color: Colors.grey)),
+                              Text(
+                                _selectedBox != null
+                                    ? '#${_selectedBox!.boxNumber}'
+                                    : 'Не выбрана',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: _selectedBox != null
+                                      ? Colors.blue
+                                      : Colors.grey,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                        Container(
-                            width: 1, height: 40, color: Colors.grey[300]),
-                        Column(
-                          children: [
-                            Text(
-                              isMoveMode ? 'Новая локация' : 'Количество',
-                              style: const TextStyle(color: Colors.grey),
-                            ),
-                            isMoveMode
-                                ? Text(
-                                    _targetLocation ?? 'Ожидание...',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                      color: _targetLocation != null
-                                          ? Colors.green
-                                          : Colors.grey,
-                                    ),
-                                  )
-                                : SizedBox(
-                                    width: 100,
-                                    child: TextField(
-                                      controller: _quantityController,
-                                      keyboardType: TextInputType.number,
-                                      enabled: _selectedBox != null,
-                                      decoration: const InputDecoration(
-                                        border: OutlineInputBorder(),
-                                        labelText: 'Кол-во',
-                                        contentPadding: EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 4,
-                                        ),
+                            ],
+                          ),
+                          Container(
+                              width: 1, height: 40, color: Colors.grey[300]),
+                          Column(
+                            children: [
+                              Text(
+                                isMoveMode ? 'Новая локация' : 'Количество',
+                                style: const TextStyle(color: Colors.grey),
+                              ),
+                              isMoveMode
+                                  ? Text(
+                                      _targetLocation ?? 'Ожидание...',
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                        color: _targetLocation != null
+                                            ? Colors.green
+                                            : Colors.grey,
                                       ),
-                                      onChanged: (value) {
-                                        setState(() {
-                                          _actualQuantity =
-                                              int.tryParse(value) ?? 0;
-                                        });
-                                      },
+                                    )
+                                  : SizedBox(
+                                      width: 100,
+                                      child: TextField(
+                                        controller: _quantityController,
+                                        keyboardType: TextInputType.number,
+                                        enabled: _selectedBox != null,
+                                        decoration: const InputDecoration(
+                                          border: OutlineInputBorder(),
+                                          labelText: 'Кол-во',
+                                          contentPadding: EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                        ),
+                                        onChanged: (value) {
+                                          setState(() {
+                                            _actualQuantity =
+                                                int.tryParse(value) ?? 0;
+                                          });
+                                        },
+                                      ),
                                     ),
-                                  ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      isMoveMode
-                          ? (_selectedBox == null
-                              ? 'Сканируйте коробку для перемещения'
-                              : 'Сканируйте новую локацию')
-                          : (_selectedBox == null
-                              ? 'Сканируйте коробку для инвентаризации'
-                              : 'Введите новое количество'),
-                      style: TextStyle(color: Colors.grey[600], fontSize: 14),
-                    ),
-                    // Статус сканера
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.qr_code_scanner,
-                          size: 14,
-                          color: BarcodeScannerService.isListening()
-                              ? Colors.green
-                              : Colors.red,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          BarcodeScannerService.isListening()
-                              ? 'Сканер активен'
-                              : 'Сканер неактивен',
-                          style: TextStyle(
-                            fontSize: 12,
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        isMoveMode
+                            ? (_selectedBox == null
+                                ? 'Сканируйте коробку для перемещения'
+                                : 'Сканируйте новую локацию')
+                            : (_selectedBox == null
+                                ? 'Сканируйте коробку для инвентаризации'
+                                : 'Введите новое количество'),
+                        style: TextStyle(color: Colors.grey[600], fontSize: 14),
+                      ),
+                      // Статус сканера
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.qr_code_scanner,
+                            size: 14,
                             color: BarcodeScannerService.isListening()
                                 ? Colors.green
                                 : Colors.red,
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                          const SizedBox(width: 4),
+                          Text(
+                            BarcodeScannerService.isListening()
+                                ? 'Сканер активен'
+                                : 'Сканер неактивен',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: BarcodeScannerService.isListening()
+                                  ? Colors.green
+                                  : Colors.red,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const Spacer(),
+              const Spacer(),
 
-            // Кнопки действий
-            if (!isMoveMode && _selectedBox != null)
+              // Кнопки действий
+              if (!isMoveMode && _selectedBox != null)
+                CustomButton(
+                  onPressed: _confirmInventory,
+                  text: '✅ Подтвердить количество',
+                  isPrimary: true,
+                  isLoading: _isLoading || state.isLoading,
+                ),
+              if (isMoveMode && _selectedBox != null && _targetLocation != null)
+                CustomButton(
+                  onPressed: () => _scanLocationForMove(_targetLocation!),
+                  text: '✅ Подтвердить перемещение',
+                  isPrimary: true,
+                  isLoading: _isLoading || state.isLoading,
+                ),
+              const SizedBox(height: 8),
               CustomButton(
-                onPressed: _confirmInventory,
-                text: '✅ Подтвердить количество',
-                isPrimary: true,
+                onPressed: _cancelOperation,
+                text: '❌ Отмена',
+                isPrimary: false,
                 isLoading: _isLoading || state.isLoading,
               ),
-            if (isMoveMode && _selectedBox != null && _targetLocation != null)
-              CustomButton(
-                onPressed: () => _scanLocationForMove(_targetLocation!),
-                text: '✅ Подтвердить перемещение',
-                isPrimary: true,
-                isLoading: _isLoading || state.isLoading,
-              ),
-            const SizedBox(height: 8),
-            CustomButton(
-              onPressed: _cancelOperation,
-              text: '❌ Отмена',
-              isPrimary: false,
-              isLoading: _isLoading || state.isLoading,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
