@@ -300,4 +300,28 @@ class OperationNotifier extends StateNotifier<OperationState> {
     print('🔄 reset');
     state = OperationState();
   }
+
+  /// Обновить локацию для всех коробок в сессии
+  void updateAllBoxesLocation(String locationCode) {
+    LoggerService.info('📍 Обновление локации для всех коробок: $locationCode');
+
+    state = state.copyWith(
+      currentLocation: locationCode,
+      scannedBoxes: state.scannedBoxes.map((box) {
+        return Box(
+          id: box.id,
+          barcode: box.barcode,
+          boxNumber: box.boxNumber,
+          productName: box.productName,
+          productEan13: box.productEan13,
+          quantity: box.quantity,
+          grade: box.grade,
+          locationId: box.locationId,
+          locationCode: locationCode,
+          orderId: box.orderId,
+          status: box.status,
+        );
+      }).toList(),
+    );
+  }
 }

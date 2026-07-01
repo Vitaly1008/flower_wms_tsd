@@ -55,20 +55,55 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
     _handleScannedBarcode(barcode);
   }
 
+  // ============================================================
+  // ОБРАБОТКА СКАНИРОВАНИЯ
+  // ============================================================
+
   Future<void> _handleScannedBarcode(String barcode) async {
     if (barcode.isEmpty) return;
 
     setState(() => _isLoading = true);
 
     try {
-      final box = await ref.read(operationProvider.notifier).scanBox(barcode);
+      final isBoxBarcode = _isBoxBarcode(barcode);
 
-      // Виброотклик
-      try {
-        HapticFeedback.lightImpact();
-      } catch (e) {
-        // Игнорируем
+      if (isBoxBarcode) {
+        // Сканирование коробки
+        final box = await ref.read(operationProvider.notifier).scanBox(barcode);
+
+        try {
+          HapticFeedback.lightImpact();
+        } catch (e) {
+          // Игнорируем
+        }
+
+        LoggerService.success('✅ Коробка #${box.boxNumber} отсканирована');
+      } else {
+        // Сканирование локации
+        LoggerService.info('📍 Сканирование локации: $barcode');
+
+        ref.read(operationProvider.notifier).updateAllBoxesLocation(barcode);
+
+        try {
+          HapticFeedback.lightImpact();
+        } catch (e) {
+          // Игнорируем
+        }
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('📍 Локация изменена на $barcode'),
+              duration: const Duration(seconds: 1),
+              backgroundColor: Colors.blue,
+            ),
+          );
+        }
       }
+
+      setState(() {
+        _lastScannedBarcode = barcode;
+      });
     } catch (e) {
       LoggerService.error('Ошибка сканирования: $e');
 
@@ -85,6 +120,18 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
+
+  /// Определяем, является ли штрихкод коробкой
+  bool _isBoxBarcode(String barcode) {
+    final type = BarcodeScannerService.identifyBarcodeType(barcode);
+    // Логирование для отладки
+    LoggerService.debug('Штрихкод: "$barcode" → тип: $type');
+    return type == 'box';
+  }
+
+  // ============================================================
+  // ОСТАЛЬНЫЕ МЕТОДЫ
+  // ============================================================
 
   Future<void> _startOperation() async {
     try {
@@ -143,7 +190,7 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
     );
 
     if (result != null && result.isNotEmpty) {
-      ref.read(operationProvider.notifier).scanLocation(result);
+      ref.read(operationProvider.notifier).updateAllBoxesLocation(result);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -284,7 +331,7 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
                                 children: [
                                   Text('${box.productName} | ${box.grade}'),
                                   Text(
-                                    '${box.quantity} шт.',
+                                    '${box.quantity} шт. | 📍 ${box.locationCode ?? state.currentLocation}',
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                 ],

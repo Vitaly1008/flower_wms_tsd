@@ -107,13 +107,17 @@ class ApiService {
     required String path,
     Map<String, dynamic>? data,
     Map<String, dynamic>? queryParameters,
+    Map<String, String>? headers,
     String? operationType,
     String? barcode,
   }) async {
     try {
       final response = await _dio.request(
         path,
-        options: Options(method: method),
+        options: Options(
+          method: method,
+          headers: headers,
+        ),
         data: data,
         queryParameters: queryParameters,
       );
@@ -121,14 +125,16 @@ class ApiService {
       _isOffline = false;
       return response.data;
     } on DioException catch (e) {
-      // Если ошибка сети и у нас есть данные для офлайн-сохранения
       if (_isOffline && operationType != null) {
         LoggerService.info('💾 Сохранение в офлайн: $operationType');
 
         await _offlineService.saveTransaction(
           operationType: operationType,
           barcode: barcode ?? 'unknown',
-          payload: data ?? {},
+          payload: {
+            'data': data,
+            'headers': headers,
+          },
           deviceId: AppConstants.deviceId,
         );
 
@@ -148,32 +154,38 @@ class ApiService {
   // ОПЕРАЦИИ ТСД (С ОФЛАЙН-ПОДДЕРЖКОЙ)
   // ============================================================
 
-  /// Начать операцию
   Future<Map<String, dynamic>> startOperation({
     required String operationType,
     required String deviceId,
     String? context,
   }) async {
     try {
-      return await requestWithOfflineSupport(
+      LoggerService.info(
+          '📤 Запрос startOperation: $operationType, deviceId: $deviceId');
+
+      final result = await requestWithOfflineSupport(
         method: 'POST',
         path: ApiEndpoints.startOperation,
         data: {
           'operationType': operationType,
           'context': context,
         },
+        headers: {
+          'deviceId': deviceId,
+        },
         operationType: 'start_operation',
         barcode: operationType,
       );
+
+      LoggerService.info('📥 Ответ startOperation: $result');
+      return result;
     } on DioException catch (e) {
-      LoggerService.error(
-          'Ошибка начала операции: ${e.response?.data['message'] ?? e.message}');
+      LoggerService.error('Ошибка начала операции: ${e.response?.data}');
       throw Exception(
           'Ошибка начала операции: ${e.response?.data['message'] ?? e.message}');
     }
   }
 
-  /// Обработка сканирования
   Future<Map<String, dynamic>> scanBarcode({
     required String barcode,
     required String deviceId,
@@ -190,6 +202,9 @@ class ApiService {
           'quantity': quantity,
           'comment': comment,
         },
+        headers: {
+          'deviceId': deviceId,
+        },
         operationType: 'scan',
         barcode: barcode,
       );
@@ -200,7 +215,6 @@ class ApiService {
     }
   }
 
-  /// Подтвердить операцию
   Future<Map<String, dynamic>> confirmOperation({
     required String deviceId,
     String? comment,
@@ -211,6 +225,9 @@ class ApiService {
         path: ApiEndpoints.confirmOperation,
         data: {
           'comment': comment,
+        },
+        headers: {
+          'deviceId': deviceId,
         },
         operationType: 'confirm_operation',
         barcode: 'confirm',
@@ -223,7 +240,6 @@ class ApiService {
     }
   }
 
-  /// Завершить операцию
   Future<Map<String, dynamic>> endOperation({
     required String deviceId,
   }) async {
@@ -232,6 +248,9 @@ class ApiService {
         method: 'POST',
         path: ApiEndpoints.endOperation,
         data: {},
+        headers: {
+          'deviceId': deviceId,
+        },
         operationType: 'end_operation',
         barcode: 'end',
       );
@@ -243,7 +262,6 @@ class ApiService {
     }
   }
 
-  /// Синхронизация офлайн-транзакции
   Future<Map<String, dynamic>> syncOfflineTransaction({
     required String transactionId,
     required String operationType,
@@ -251,13 +269,19 @@ class ApiService {
     required Map<String, dynamic> payload,
   }) async {
     try {
+      final headers = payload['headers'] as Map<String, String>? ?? {};
+      final data = payload['data'] as Map<String, dynamic>? ?? {};
+
       final response = await _dio.post(
         ApiEndpoints.scan,
         data: {
           'barcode': barcode,
           'deviceId': AppConstants.deviceId,
-          ...payload,
+          ...data,
         },
+        options: Options(
+          headers: headers,
+        ),
       );
 
       return {
@@ -274,7 +298,6 @@ class ApiService {
     }
   }
 
-  /// Получить информацию о коробке по штрихкоду
   Future<Map<String, dynamic>> getBoxInfo(String barcode) async {
     try {
       final response = await get('/api/boxes/by-barcode/$barcode');
@@ -289,7 +312,6 @@ class ApiService {
     }
   }
 
-  /// Получить информацию о заказе по номеру
   Future<Map<String, dynamic>> getOrderInfo(String orderNumber) async {
     try {
       final response = await get('/api/orders/by-number/$orderNumber');

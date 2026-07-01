@@ -29,12 +29,10 @@ class BarcodeScannerService {
     try {
       print('🔵 Активация сканера...');
 
-      // Устанавливаем обработчик для входящих сообщений
       _channel.setMethodCallHandler((call) async {
         print('📡 Получен вызов: ${call.method}');
         if (call.method == 'onBarcodeScanned') {
           final barcode = call.arguments as String?;
-          // ✅ ЛОГИРУЕМ ТО, ЧТО ПРИШЛО ИЗ ANDROID
           print('📷 Сырой штрихкод из Android: "$barcode"');
           print('📷 Длина: ${barcode?.length}');
           if (barcode != null) {
@@ -48,7 +46,6 @@ class BarcodeScannerService {
         return null;
       });
 
-      // Активируем сканер
       _channel.invokeMethod('activateScanner');
 
       _isListening = true;
@@ -82,20 +79,18 @@ class BarcodeScannerService {
   // ПРИВАТНЫЕ МЕТОДЫ
   // ============================================================
 
-  /// Очистка штрихкода от префиксов и управляющих символов
   static String _cleanBarcode(String raw) {
     if (raw.isEmpty) return raw;
 
     String cleaned = raw;
 
-    // 1. Удаляем распространенные префиксы сканеров
     final prefixes = [
-      '] ', // Urovo RT40 через DataWedge
-      ']', // Некоторые сканеры
-      '\\', // Экранирование
-      '/', // Некоторые сканеры
-      '--', // Некоторые сканеры
-      '??', // Ошибка распознавания
+      '] ',
+      ']',
+      '\\',
+      '/',
+      '--',
+      '??',
     ];
 
     for (var prefix in prefixes) {
@@ -106,10 +101,8 @@ class BarcodeScannerService {
       }
     }
 
-    // 2. Удаляем пробелы в начале и конце
     cleaned = cleaned.trim();
 
-    // 3. Удаляем управляющие символы в конце
     final controlChars = ['\n', '\r', '\t', '\0', '\x1B', '\x00'];
     for (var char in controlChars) {
       while (cleaned.isNotEmpty && cleaned.endsWith(char)) {
@@ -118,14 +111,11 @@ class BarcodeScannerService {
       }
     }
 
-    // 4. Удаляем невидимые символы
     cleaned = cleaned.replaceAll(RegExp(r'[\x00-\x1F\x7F]'), '');
-
     return cleaned;
   }
 
   static void _handleScannedBarcode(String barcode) {
-    // 1. Очищаем штрихкод
     final cleaned = _cleanBarcode(barcode);
 
     if (cleaned.isEmpty) {
@@ -136,7 +126,6 @@ class BarcodeScannerService {
 
     print('📷 Очищенный штрихкод: "$cleaned"');
 
-    // 2. Дебаунс (защита от двойного сканирования)
     if (_debounceTimer?.isActive ?? false) {
       print('⏳ Дебаунс: пропускаем повторное сканирование');
       return;
@@ -152,14 +141,45 @@ class BarcodeScannerService {
       _lastScannedBarcode = null;
     });
 
-    // 3. Виброотклик
     try {
       HapticFeedback.heavyImpact();
     } catch (e) {
-      // Игнорируем ошибки вибрации
+      // Игнорируем
     }
 
-    // 4. Вызываем колбэк
     _onScanCallback?.call(cleaned);
+  }
+
+  // ============================================================
+  // 👇 ДОБАВЛЯЕМ МЕТОД
+  // ============================================================
+
+  /// Определяем тип штрихкода
+  static String identifyBarcodeType(String barcode) {
+    // Считаем количество тире
+    final dashCount = barcode.split('-').length - 1;
+
+    // Если 2 тире и формат буква-цифра-цифра → локация
+    if (dashCount == 2) {
+      final locationPattern = RegExp(r'^[A-Z]-\d{2}-\d{2}$');
+      if (locationPattern.hasMatch(barcode)) {
+        return 'location';
+      }
+    }
+
+    // Если 3 тире → коробка (новый формат)
+    if (dashCount == 3) {
+      final parts = barcode.split('-');
+      if (parts.isNotEmpty && RegExp(r'^\d{13}$').hasMatch(parts[0])) {
+        return 'box';
+      }
+    }
+
+    // Проверка на GS1-128 (обратная совместимость)
+    if (barcode.startsWith('(01)')) {
+      return 'box';
+    }
+
+    return 'unknown';
   }
 }
