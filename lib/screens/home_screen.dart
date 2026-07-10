@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flower_wms_tsd/screens/pending_transactions_screen.dart';
+import 'package:flower_wms_tsd/services/logger_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -19,6 +23,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final SyncService _syncService = SyncService();
   bool _isSyncing = false;
+  Timer? _internetCheckTimer;
 
   @override
   void initState() {
@@ -32,6 +37,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         });
       }
     });
+    // 👇 ЗАПУСКАЕМ ПЕРИОДИЧЕСКУЮ ПРОВЕРКУ ИНТЕРНЕТА
+    _startInternetCheck();
+  }
+
+  void _startInternetCheck() {
+    // Проверяем сразу
+    _checkAndSync();
+
+    // И каждые 30 секунд
+    _internetCheckTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
+      _checkAndSync();
+    });
+  }
+
+  Future<void> _checkAndSync() async {
+    final hasPending = await _syncService.hasPending();
+    if (!hasPending) return;
+
+    // Проверяем интернет через API
+    final hasInternet = await _syncService.checkInternetManual();
+    if (hasInternet) {
+      LoggerService.info('🌐 Интернет доступен, запускаем синхронизацию...');
+      await _syncService.syncManual();
+    }
+  }
+
+  @override
+  void dispose() {
+    _internetCheckTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _logout() async {
@@ -98,6 +133,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       appBar: AppBar(
         title: null,
         actions: [
+          // 👈 КНОПКА ПЕРЕХОДА К СПИСКУ ТРАНЗАКЦИЙ
+          IconButton(
+            icon: const Icon(Icons.list_alt),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const PendingTransactionsScreen(),
+                ),
+              );
+            },
+            tooltip: 'Список операций на синхронизацию',
+          ),
           const PendingBadge(),
           const SizedBox(width: 4),
           IconButton(

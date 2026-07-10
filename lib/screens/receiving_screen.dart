@@ -1,3 +1,4 @@
+import 'package:flower_wms_tsd/widgets/connection_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -78,6 +79,17 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
         }
 
         LoggerService.success('✅ Коробка #${box.boxNumber} отсканирована');
+
+        // Показываем краткое сообщение об успехе
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Коробка #${box.boxNumber} добавлена'),
+              duration: const Duration(milliseconds: 800),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
       } else {
         // Сканирование локации
         LoggerService.info('📍 Сканирование локации: $barcode');
@@ -111,7 +123,7 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('❌ ${e.toString().replaceFirst('Exception: ', '')}'),
-            duration: const Duration(seconds: 2),
+            duration: const Duration(seconds: 3),
             backgroundColor: Colors.red,
           ),
         );
@@ -368,6 +380,9 @@ class _ReceivingScreenState extends ConsumerState<ReceivingScreen> {
           tooltip: 'Отменить приемку',
         ),
         actions: [
+          // 👈 ИНДИКАТОР СТАТУСА (без текста)
+          const ConnectionIcon(),
+          const SizedBox(width: 4),
           IconButton(
             icon: const Icon(Icons.list),
             onPressed: _showBoxesList,

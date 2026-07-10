@@ -4,6 +4,8 @@ import '../models/box.dart';
 import '../services/api_service.dart';
 import '../services/logger_service.dart';
 import '../utils/constants.dart';
+import '../services/sync_service.dart';
+import '../services/offline_service.dart';
 
 final operationProvider =
     StateNotifierProvider<OperationNotifier, OperationState>((ref) {
@@ -57,6 +59,7 @@ class OperationState {
 class OperationNotifier extends StateNotifier<OperationState> {
   final ApiService _api = ApiService();
   final LoggerService _logger = LoggerService();
+  final OfflineService _offlineService = OfflineService();
 
   OperationNotifier() : super(OperationState());
 
@@ -103,12 +106,23 @@ class OperationNotifier extends StateNotifier<OperationState> {
   Future<Box> scanBox(String barcode) async {
     print('📷 scanBox: $barcode');
 
-    // 👇 ПРОВЕРКА: уже сканировали эту коробку?
     final alreadyScanned =
         state.scannedBoxes.any((box) => box.barcode == barcode);
     if (alreadyScanned) {
       LoggerService.warning('⚠️ Коробка с ШК $barcode уже отсканирована');
       throw Exception('Коробка уже отсканирована');
+    }
+
+    // Парсим номер коробки для проверки
+    final boxNumber = _extractBoxNumber(barcode);
+    if (boxNumber > 0) {
+      // Проверка в локальном кэше (офлайн-режим)
+      final exists = await _offlineService.isBoxNumberExists(boxNumber);
+      if (exists) {
+        LoggerService.warning(
+            '⚠️ Коробка №$boxNumber уже существует на складе');
+        throw Exception('❌ Коробка №$boxNumber уже существует на складе!');
+      }
     }
 
     try {
@@ -117,54 +131,58 @@ class OperationNotifier extends StateNotifier<OperationState> {
         deviceId: AppConstants.deviceId,
       );
 
-      print('📦 Полный ответ от API: $result');
-      print('📦 Тип result: ${result.runtimeType}');
-      print('📦 Ключи result: ${result.keys}');
-
-      // Проверяем success
       final success = result['success'] ?? false;
-      print('📦 success: $success');
-
       if (!success) {
         final errorMessage =
             result['message']?.toString() ?? 'Неизвестная ошибка';
-        print('❌ Ошибка от сервера: $errorMessage');
         throw Exception(errorMessage);
       }
 
-      // Проверяем наличие данных
       final boxData = result['data'];
-      print('📦 boxData: $boxData');
-      print('📦 Тип boxData: ${boxData.runtimeType}');
-
       if (boxData == null) {
-        print('❌ boxData is null');
         throw Exception('Сервер не вернул данные о коробке');
       }
 
-      if (boxData is! Map<String, dynamic>) {
-        print('❌ boxData не является Map: ${boxData.runtimeType}');
-        throw Exception('Неверный формат данных от сервера');
-      }
-
-      print('📦 Ключи boxData: ${boxData.keys}');
-
-      // Создаем Box из данных
       final box = Box.fromJson(boxData);
-      print('✅ Коробка создана: #${box.boxNumber}, ${box.productName}');
 
-      // Добавляем в список
       state = state.copyWith(
         scannedBoxes: [...state.scannedBoxes, box],
       );
 
+      LoggerService.success(
+          '✅ Коробка #${box.boxNumber} отсканирована (онлайн)');
       return box;
     } catch (e) {
-      // 👇 ЛОГИРУЕМ ОШИБКУ
-      await _logger.logError('scanBox ошибка: $e');
-      print('❌ scanBox ошибка: $e');
-      rethrow;
+      // 👇 ОФЛАЙН-РЕЖИМ: создаем локальную коробку, НЕ сохраняем в офлайн
+      LoggerService.warning(
+          '🌐 Офлайн-режим: создаем локальную коробку для $barcode');
+
+      final box = _createLocalBox(barcode);
+
+      state = state.copyWith(
+        scannedBoxes: [...state.scannedBoxes, box],
+      );
+
+      // ❌ НЕ сохраняем сканирование в офлайн-транзакции
+      // await _offlineService.saveTransaction(...)
+
+      LoggerService.success('✅ Коробка добавлена локально (офлайн)');
+      return box;
     }
+  }
+
+  /// Извлечение номера коробки из штрихкода
+  int _extractBoxNumber(String barcode) {
+    final parts = barcode.split('-');
+    if (parts.length > 3 && parts[3].isNotEmpty) {
+      return int.tryParse(parts[3]) ?? 0;
+    }
+    // Пробуем найти число в конце
+    final match = RegExp(r'-(\d+)$').firstMatch(barcode);
+    if (match != null) {
+      return int.tryParse(match.group(1) ?? '0') ?? 0;
+    }
+    return 0;
   }
 
   // ============================================================
@@ -232,16 +250,79 @@ class OperationNotifier extends StateNotifier<OperationState> {
 
   Future<void> confirmOperation({String? comment}) async {
     print('✅ confirmOperation');
+
+    final boxes = state.scannedBoxes;
+    if (boxes.isEmpty) {
+      LoggerService.warning('⚠️ Нет коробок для подтверждения');
+      throw Exception('Нет коробок для подтверждения');
+    }
+
     state = state.copyWith(isLoading: true);
 
     try {
-      final result = await _api.confirmOperation(
+      // 1. Сохраняем операцию в офлайн-транзакцию (всегда)
+      final transactionId = await _offlineService.saveTransaction(
+        operationType: state.operationType,
+        barcode: boxes.map((b) => b.barcode).join(','),
+        payload: {
+          'operationType': state.operationType,
+          'boxes': boxes.map((b) => b.toJson()).toList(),
+          'locationCode': state.currentLocation,
+          'orderNumber': state.orderNumber,
+          'comment': comment,
+          'deviceId': AppConstants.deviceId,
+          'timestamp': DateTime.now().toIso8601String(),
+        },
         deviceId: AppConstants.deviceId,
-        comment: comment,
       );
 
-      print('✅ confirmOperation ответ: $result');
+      LoggerService.info(
+          '💾 Операция сохранена: $transactionId, коробок: ${boxes.length}');
 
+      // 2. Пытаемся синхронизировать сразу (если есть интернет)
+      final syncService = SyncService();
+      final hasInternet =
+          await syncService.checkInternetManual(); // 👈 ИЗМЕНЕНО
+
+      if (hasInternet) {
+        LoggerService.info('🌐 Интернет есть, синхронизация...');
+
+        try {
+          // Отправляем все коробки на сервер
+          for (var box in boxes) {
+            await _api.syncOfflineTransaction(
+              transactionId: transactionId,
+              operationType: state.operationType,
+              barcode: box.barcode,
+              payload: {
+                'boxId': box.id,
+                'boxNumber': box.boxNumber,
+                'productName': box.productName,
+                'productEan13': box.productEan13,
+                'quantity': box.quantity,
+                'locationCode': state.currentLocation,
+                'grade': box.grade,
+                'operationType': state.operationType,
+              },
+            );
+          }
+
+          // Если всё успешно — помечаем транзакцию как синхронизированную
+          await _offlineService.markAsSynced(transactionId);
+          LoggerService.success(
+              '✅ Синхронизация успешна: ${boxes.length} коробок');
+        } catch (e) {
+          // Если синхронизация не удалась — транзакция остается в списке
+          await _offlineService.markAsError(transactionId, e.toString());
+          LoggerService.warning(
+              '⚠️ Синхронизация не удалась, транзакция сохранена: $e');
+        }
+      } else {
+        LoggerService.warning(
+            '🌐 Нет интернета, транзакция сохранена в офлайн');
+      }
+
+      // 3. Очищаем состояние (всегда, даже если синхронизация не удалась)
       state = state.copyWith(
         isLoading: false,
         scannedBoxes: [],
@@ -249,12 +330,19 @@ class OperationNotifier extends StateNotifier<OperationState> {
         orderNumber: null,
         orderId: null,
       );
+
+      // 4. Обновляем бейдж
+      final pendingCount = await _offlineService.getPendingCount();
+      LoggerService.info('📊 Ожидает синхронизации: $pendingCount транзакций');
+
+      return;
     } catch (e) {
-      print('❌ confirmOperation ошибка: $e');
+      LoggerService.error('❌ confirmOperation ошибка: $e');
       state = state.copyWith(
         isLoading: false,
         error: e.toString(),
       );
+      await _logger.logError('confirmOperation ошибка: $e');
       rethrow;
     }
   }
@@ -322,6 +410,54 @@ class OperationNotifier extends StateNotifier<OperationState> {
           status: box.status,
         );
       }).toList(),
+    );
+  }
+
+  /// Создание локальной коробки из штрихкода (офлайн-режим)
+  Box _createLocalBox(String barcode) {
+    final parts = barcode.split('-');
+
+    String ean13 = parts.isNotEmpty ? parts[0] : '0000000000000';
+    int quantity = parts.length > 1 && parts[1].isNotEmpty
+        ? int.tryParse(parts[1]) ?? 0
+        : 0;
+    String grade =
+        parts.length > 2 && parts[2].isNotEmpty ? parts[2] : 'Premium';
+    int boxNumber = parts.length > 3 && parts[3].isNotEmpty
+        ? int.tryParse(parts[3]) ?? 0
+        : 0;
+
+    // Если не удалось распарсить номер коробки
+    if (boxNumber == 0) {
+      final match = RegExp(r'-(\d+)$').firstMatch(barcode);
+      if (match != null) {
+        boxNumber = int.tryParse(match.group(1) ?? '0') ?? 0;
+      }
+      if (boxNumber == 0) {
+        boxNumber = DateTime.now().millisecondsSinceEpoch % 10000;
+      }
+    }
+
+    // 👇 ПРОВЕРКА: номер коробки уже используется в текущей сессии?
+    final existingInSession =
+        state.scannedBoxes.any((b) => b.boxNumber == boxNumber);
+    if (existingInSession) {
+      LoggerService.warning(
+          '⚠️ Коробка №$boxNumber уже отсканирована в этой сессии');
+      // Бросаем исключение, которое будет обработано в UI
+      throw Exception('❌ Коробка №$boxNumber уже отсканирована в этой сессии!');
+    }
+
+    return Box(
+      id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+      barcode: barcode,
+      boxNumber: boxNumber,
+      productName: 'Локальная коробка #$boxNumber',
+      productEan13: ean13,
+      quantity: quantity > 0 ? quantity : 100,
+      grade: grade,
+      locationCode: state.currentLocation,
+      status: 'Active',
     );
   }
 }

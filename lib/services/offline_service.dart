@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flower_wms_tsd/services/logger_service.dart';
 import 'package:sqflite/sqflite.dart';
 import '../database/database_helper.dart';
 import '../models/box.dart';
@@ -240,5 +241,52 @@ class OfflineService {
       'cachedBoxes': cachedBoxes.length,
       'hasOfflineData': pending > 0 || cachedBoxes.isNotEmpty,
     };
+  }
+
+  /// Удаление транзакции
+  Future<void> deleteTransaction(String transactionId) async {
+    try {
+      final db = await _dbHelper.database;
+      await db.delete(
+        'offline_transactions',
+        where: 'transaction_id = ?',
+        whereArgs: [transactionId],
+      );
+      print('🗑️ Транзакция удалена: $transactionId');
+    } catch (e) {
+      print('❌ Ошибка удаления транзакции: $e');
+      rethrow;
+    }
+  }
+
+  /// Проверка, существует ли коробка с таким номером в кэше
+  Future<bool> isBoxNumberExists(int boxNumber) async {
+    try {
+      final db = await _dbHelper.database;
+      final result = await db.query(
+        'boxes_cache',
+        where: 'box_number = ?',
+        whereArgs: [boxNumber],
+      );
+      return result.isNotEmpty;
+    } catch (e) {
+      LoggerService.error('Ошибка проверки номера коробки: $e');
+      return false;
+    }
+  }
+
+  /// Получение всех номеров коробок из кэша
+  Future<List<int>> getAllBoxNumbers() async {
+    try {
+      final db = await _dbHelper.database;
+      final result = await db.query(
+        'boxes_cache',
+        columns: ['box_number'],
+      );
+      return result.map((row) => row['box_number'] as int).toList();
+    } catch (e) {
+      LoggerService.error('Ошибка получения номеров коробок: $e');
+      return [];
+    }
   }
 }

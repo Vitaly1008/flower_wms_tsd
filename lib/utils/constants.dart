@@ -14,4 +14,6 @@ class ApiEndpoints {
   static const String confirmOperation = '/api/tsd/operation/confirm';
   static const String endOperation = '/api/tsd/operation/end';
   static const String syncOffline = '/api/tsd/sync';
+
+  static const String syncBox = '/api/barcodes/sync-box';
 }

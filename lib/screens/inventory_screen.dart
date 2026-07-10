@@ -1,3 +1,4 @@
+import 'package:flower_wms_tsd/widgets/connection_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
@@ -247,6 +248,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       setState(() {
         _selectedBox = box;
         _targetLocation = null;
+        _lastScannedBarcode = barcode;
       });
 
       print('✅ Коробка #${box.boxNumber} выбрана для перемещения');
@@ -378,13 +380,84 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           onPressed: _cancelOperation,
           tooltip: 'Отменить инвентаризацию',
         ),
+        actions: [
+          const ConnectionIcon(),
+          const SizedBox(width: 4),
+        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          // 👈 ДОБАВЛЯЕМ
           padding: const EdgeInsets.all(16.0),
           child: Column(
             children: [
+              // Информационное поле (последнее сканирование)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: _lastScannedBarcode != null
+                      ? Colors.green[50]
+                      : Colors.grey[100],
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: _lastScannedBarcode != null
+                        ? Colors.green[300]!
+                        : Colors.grey[300]!,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _lastScannedBarcode != null
+                          ? Icons.check_circle
+                          : Icons.qr_code_scanner,
+                      color: _lastScannedBarcode != null
+                          ? Colors.green
+                          : Colors.grey,
+                      size: 28,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _lastScannedBarcode != null
+                                ? '✅ Отсканировано: $_lastScannedBarcode'
+                                : '📷 Ожидание сканирования',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: _lastScannedBarcode != null
+                                  ? Colors.black87
+                                  : Colors.grey,
+                            ),
+                          ),
+                          if (_lastScannedBarcode != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Коробка выбрана',
+                              style: TextStyle(
+                                color: Colors.grey[600],
+                                fontSize: 12,
+                              ),
+                            ),
+                          ] else ...[
+                            Text(
+                              'Нажмите триггер для сканирования',
+                              style: TextStyle(
+                                color: Colors.grey[600],
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
               // Переключатель режимов
               Row(
                 children: [
@@ -493,37 +566,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                 : 'Введите новое количество'),
                         style: TextStyle(color: Colors.grey[600], fontSize: 14),
                       ),
-                      // Статус сканера
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.qr_code_scanner,
-                            size: 14,
-                            color: BarcodeScannerService.isListening()
-                                ? Colors.green
-                                : Colors.red,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            BarcodeScannerService.isListening()
-                                ? 'Сканер активен'
-                                : 'Сканер неактивен',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: BarcodeScannerService.isListening()
-                                  ? Colors.green
-                                  : Colors.red,
-                            ),
-                          ),
-                        ],
-                      ),
                     ],
                   ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(height: 16),
 
               // Кнопки действий
               if (!isMoveMode && _selectedBox != null)

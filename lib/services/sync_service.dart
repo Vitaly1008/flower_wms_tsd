@@ -1,6 +1,8 @@
-import 'dart:convert'; // 👈 ДОБАВЛЯЕМ
+import 'dart:convert';
 import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flower_wms_tsd/services/secure_storage.dart';
+import '../models/box.dart';
 import '../services/offline_service.dart';
 import '../services/api_service.dart';
 import '../services/logger_service.dart';
@@ -17,12 +19,10 @@ class SyncService {
   bool _isSyncing = false;
   bool _isInitialized = false;
 
-  // Поток для уведомлений о статусе синхронизации
   final StreamController<SyncStatus> _statusController =
       StreamController<SyncStatus>.broadcast();
   Stream<SyncStatus> get statusStream => _statusController.stream;
 
-  // Поток для уведомлений о количестве ожидающих транзакций
   final StreamController<int> _pendingCountController =
       StreamController<int>.broadcast();
   Stream<int> get pendingCountStream => _pendingCountController.stream;
@@ -108,18 +108,54 @@ class SyncService {
 
       for (var tx in transactions) {
         try {
-          final payload = jsonDecode(tx['payload']); // 👈 ТЕПЕРЬ РАБОТАЕТ
+          final payload = jsonDecode(tx['payload']);
+          final operationType = tx['operation_type'];
+          final boxesData = payload['boxes'] as List<dynamic>? ?? [];
 
-          LoggerService.info('  📤 Синхронизация: ${tx['transaction_id']}');
+          LoggerService.info(
+              '  📤 Синхронизация: ${tx['transaction_id']}, операций: ${boxesData.length}');
 
-          final result = await _apiService.syncOfflineTransaction(
-            transactionId: tx['transaction_id'],
-            operationType: tx['operation_type'],
-            barcode: tx['barcode'],
-            payload: payload,
-          );
+          // 👇 ДОБАВЛЯЕМ ПРОВЕРКУ
+          if (boxesData.isEmpty) {
+            LoggerService.warning('⚠️ Нет коробок в транзакции!');
+            continue;
+          }
 
-          if (result['success'] == true) {
+          LoggerService.info(
+              '  📦 Коробки в транзакции: ${boxesData.map((b) => b['barcode']).join(', ')}');
+
+          bool allSuccess = true;
+          for (var boxData in boxesData) {
+            final box = Box.fromJson(boxData as Map<String, dynamic>);
+
+            LoggerService.info('  📤 Отправка коробки: ${box.barcode}');
+
+            final result = await _apiService.syncOfflineTransaction(
+              transactionId: tx['transaction_id'],
+              operationType: operationType,
+              barcode: box.barcode,
+              payload: {
+                'boxId': box.id,
+                'boxNumber': box.boxNumber,
+                'productName': box.productName,
+                'productEan13': box.productEan13,
+                'quantity': box.quantity,
+                'locationCode': payload['locationCode'] ?? 'UNKNOWN',
+                'grade': box.grade,
+                'operationType': operationType,
+              },
+            );
+
+            LoggerService.info(
+                '  📥 Результат: ${result['success']}'); // 👈 ДОБАВЛЯЕМ
+
+            if (result['success'] != true) {
+              allSuccess = false;
+              break;
+            }
+          }
+
+          if (allSuccess) {
             await _offlineService.markAsSynced(tx['transaction_id']);
             successCount++;
             LoggerService.success(
@@ -127,11 +163,11 @@ class SyncService {
           } else {
             await _offlineService.markAsError(
               tx['transaction_id'],
-              result['message'] ?? 'Unknown error',
+              'Ошибка синхронизации коробок',
             );
             errorCount++;
             LoggerService.error(
-                '  ❌ ${tx['transaction_id']}: ${result['message']}');
+                '  ❌ ${tx['transaction_id']}: ошибка синхронизации');
           }
         } catch (e) {
           await _offlineService.markAsError(
@@ -185,6 +221,40 @@ class SyncService {
   }
 
   bool get isSyncing => _isSyncing;
+
+  Future<bool> hasInternet() async {
+    return await _checkInternet();
+  }
+
+  /// Принудительная проверка интернета (обход connectivity_plus)
+  Future<bool> checkInternetManual() async {
+    try {
+      final token = await SecureStorageService().getToken();
+      if (token == null || token.isEmpty) {
+        LoggerService.warning('🌐 Нет токена для проверки интернета');
+        return false;
+      }
+
+      final response = await _apiService.get(
+        '/api/auth/me',
+        headers: {
+          'Authorization': 'Bearer $token',
+        },
+      );
+
+      final isOnline = response.statusCode == 200;
+      if (isOnline) {
+        LoggerService.success('🌐 Интернет доступен');
+      } else {
+        LoggerService.warning(
+            '🌐 Сервер ответил с кодом: ${response.statusCode}');
+      }
+      return isOnline;
+    } catch (e) {
+      LoggerService.warning('🌐 Проверка интернета: недоступен ($e)');
+      return false;
+    }
+  }
 
   void dispose() {
     _statusController.close();
